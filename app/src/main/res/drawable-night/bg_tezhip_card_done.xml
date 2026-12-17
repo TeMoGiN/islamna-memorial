@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The same wash at night: a light filter over the card, kept low enough that the
+     dhikr's own words stay the brightest thing on the panel. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/bg_tezhip_card" />
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/card_done_wash" />
+            <corners android:radius="6dp" />
+        </shape>
+    </item>
+</layer-list>

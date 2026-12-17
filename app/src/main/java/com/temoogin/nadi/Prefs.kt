@@ -1,0 +1,365 @@
+package com.temoogin.nadi
+
+import android.content.Context
+
+/** Remembers the chosen place and calculation settings. Nothing leaves the device. */
+class Prefs(context: Context) {
+
+    private val app = context.applicationContext
+    private val sp = app.getSharedPreferences("nadi", Context.MODE_PRIVATE)
+
+    fun city(): City {
+        val saved = sp.getString(KEY_CITY, null) ?: return Cities.default(app)
+        return Cities.all(app).firstOrNull { "${it.country}|${it.name}" == saved }
+            ?: Cities.default(app)
+    }
+
+    /** True once a place is settled, by location or by hand. */
+    fun hasCity(): Boolean =
+        sp.getBoolean(KEY_CITY_SET, false) || sp.getString(KEY_CITY, null) != null
+
+    /** True when he picked the place himself: the automatic path must not overwrite it. */
+    fun cityIsManual(): Boolean = sp.getBoolean(KEY_CITY_MANUAL, false)
+
+    /** A place he chose by hand, marked so nothing automatic replaces it. */
+    fun setCityManual(city: City) {
+        setCity(city)
+        sp.edit().putBoolean(KEY_CITY_MANUAL, true).commit()
+    }
+
+    fun setCity(city: City) {
+        sp.edit()
+            .putString(KEY_CITY, "${city.country}|${city.name}")
+            .putBoolean(KEY_CITY_SET, true)
+            .commit()
+    }
+
+    fun method(): CalcMethod = CalcMethod.byId(sp.getString(KEY_METHOD, null))
+
+    fun setMethod(method: CalcMethod) {
+        sp.edit().putString(KEY_METHOD, method.id).commit()
+    }
+
+    fun hanafi(): Boolean = sp.getBoolean(KEY_HANAFI, false)
+
+    fun setHanafi(value: Boolean) {
+        sp.edit().putBoolean(KEY_HANAFI, value).commit()
+    }
+
+    // ---- adhkar: one count per dhikr, per set, per day. A new day starts from zero. ----
+
+    /** The device's own calendar day, in the device's own timezone (not UTC). */
+    fun today(): String = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+        .apply { timeZone = java.util.TimeZone.getDefault() }
+        .format(java.util.Date())
+
+    /** Minutes before the prayer to remind, 0 for no reminder. */
+    fun reminderMinutes(): Int = sp.getInt(KEY_REMINDER, 10)
+
+    fun setReminderMinutes(value: Int) {
+        sp.edit().putInt(KEY_REMINDER, value).commit()
+    }
+
+    /** Whether the adhan may take over the screen when the phone is locked or asleep. */
+    fun fullScreenAdhan(): Boolean = sp.getBoolean("adhan_full_screen", true)
+
+    fun setFullScreenAdhan(value: Boolean) {
+        sp.edit().putBoolean("adhan_full_screen", value).commit()
+    }
+
+    // ---- adhkar reminders: one switch and one time for each of the four ----
+
+    fun adhkarOn(key: String): Boolean = sp.getBoolean("adhkar_on_$key", true)
+
+    fun setAdhkarOn(key: String, value: Boolean) {
+        // commit(): a switch that is lost on the next process start would put the
+        // reminder back on after he turned it off.
+        sp.edit().putBoolean("adhkar_on_$key", value).commit()
+    }
+
+    fun adhkarHour(key: String, def: Int): Int = sp.getInt("adhkar_h_$key", def)
+
+    fun adhkarMinute(key: String, def: Int): Int = sp.getInt("adhkar_m_$key", def)
+
+    fun setAdhkarTime(key: String, hour: Int, minute: Int) {
+        sp.edit().putInt("adhkar_h_$key", hour).putInt("adhkar_m_$key", minute).commit()
+    }
+
+    fun count(kind: String, index: Int): Int =
+        sp.getInt("adhkar:${kind}:${today()}:$index", 0)
+
+    fun setCount(kind: String, index: Int, value: Int) {
+        // commit(), not apply(). A count is a few bytes, and this phone kills the
+        // process without warning: an apply() that has not reached the disk yet
+        // goes with it, and the counter is back at zero on the next open.
+        sp.edit().putInt("adhkar:${kind}:${today()}:$index", value).commit()
+    }
+
+    /**
+     * The stored counts are keyed by the entry's position in its set, so moving
+     * entries - which the 100-repeat ordering does - would put a tick on the
+     * wrong dhikr. Bumping LAYOUT_ADHKAR clears today's counts once, on the
+     * first launch after such a change.
+     */
+    fun migrateAdhkarLayout() {
+        if (sp.getInt(KEY_ADHKAR_LAYOUT, 1) == LAYOUT_ADHKAR) return
+        val today = today()
+        val edit = sp.edit()
+        sp.all.keys.filter { it.startsWith("adhkar:") && it.contains(today) }.forEach { edit.remove(it) }
+        edit.putInt(KEY_ADHKAR_LAYOUT, LAYOUT_ADHKAR).commit()
+    }
+
+    /** True when every dhikr in the set reached its number today. */
+    fun setComplete(kind: String, targets: List<Int>): Boolean =
+        targets.indices.all { count(kind, it) >= targets[it] }
+
+    /** Clears yesterday's leftovers so the file never grows without bound. */
+    fun pruneAdhkar() {
+        val today = today()
+        val edit = sp.edit()
+        for (key in sp.all.keys) {
+            if (key.startsWith("adhkar:") && !key.contains(":$today:")) edit.remove(key)
+        }
+        edit.commit()
+    }
+
+    // ---- per-prayer minute adjustments ----
+
+    fun adjust(prayer: String): Int = sp.getInt("adj_$prayer", 0)
+
+    fun setAdjust(prayer: String, minutes: Int) {
+        sp.edit().putInt("adj_$prayer", minutes).commit()
+    }
+
+    // ---- per-prayer adhan on or off ----
+
+    /** True unless he turned this prayer's adhan off. All five start on. */
+    fun alarmOn(key: String): Boolean = sp.getBoolean("alarm_$key", true)
+
+    fun setAlarmOn(key: String, on: Boolean) {
+        // commit(): a switch he just moved must survive the phone killing the app.
+        sp.edit().putBoolean("alarm_$key", on).commit()
+    }
+
+    // ---- prayer alert sound ----
+
+    /** "adhan", "notify" or "silent". The bundled adhan recording is CC0. */
+    fun sound(): String = sp.getString("alert_sound", SOUND_ADHAN) ?: SOUND_ADHAN
+
+    fun setSound(value: String) {
+        sp.edit().putString("alert_sound", value).commit()
+    }
+
+    // ---- theme ----
+
+    fun hour24(): Boolean = sp.getBoolean("clock_24", false)
+
+    fun setHour24(value: Boolean) {
+        sp.edit().putBoolean("clock_24", value).commit()
+    }
+
+    fun dark(): Boolean = sp.getBoolean("dark_theme", false)
+
+    fun setDark(value: Boolean) {
+        sp.edit().putBoolean("dark_theme", value).commit()
+    }
+
+    // ---- reading size, shared by the adhkar and the Quran ----
+
+    fun fontStep(): Int = step()
+
+    fun setFontStep(value: Int) {
+        setStep(value)
+    }
+
+    // ---- Quran: where the reader stopped ----
+
+    // ---- the reading bookmark: one verse, replaced when he marks another ----
+
+    fun bookmark(): Pair<Int, Int>? {
+        val surah = sp.getInt(KEY_BOOKMARK_SURAH, 0)
+        val ayah = sp.getInt(KEY_BOOKMARK_AYAH, 0)
+        return if (surah > 0 && ayah > 0) surah to ayah else null
+    }
+
+    fun setBookmark(surah: Int, ayah: Int) {
+        sp.edit().putInt(KEY_BOOKMARK_SURAH, surah).putInt(KEY_BOOKMARK_AYAH, ayah).commit()
+    }
+
+    fun clearBookmark() {
+        sp.edit().remove(KEY_BOOKMARK_SURAH).remove(KEY_BOOKMARK_AYAH).commit()
+    }
+
+
+    // ---- page marks: as many as he wants, in the order he made them ----
+
+    /** The pages he marked, oldest first. Stored as a list of numbers, on disk. */
+    fun pageMarks(): List<Int> = sp.getString(KEY_PAGE_MARKS, "")
+        ?.split(',')
+        ?.mapNotNull { it.trim().toIntOrNull() }
+        ?.filter { it > 0 }
+        ?: emptyList()
+
+    fun isPageMarked(page: Int): Boolean = pageMarks().contains(page)
+
+    /** Marks the page, or unmarks it when it is already marked. Returns the new state. */
+    fun togglePageMark(page: Int): Boolean {
+        val now = pageMarks().toMutableList()
+        val marked = if (now.contains(page)) {
+            now.remove(page)
+            false
+        } else {
+            now.add(page)
+            true
+        }
+        sp.edit().putString(KEY_PAGE_MARKS, now.joinToString(",")).commit()
+        return marked
+    }
+
+    // ---- the update download the system is running for us ----
+
+    /** The APK the service finished downloading, and the tag it belongs to. */
+    fun updateFilePath(): String? = sp.getString("update_file_path", null)
+
+    fun updateFileTag(): String? = sp.getString("update_file_tag", null)
+
+    fun setUpdateFile(path: String?, tag: String?) {
+        sp.edit().putString("update_file_path", path).putString("update_file_tag", tag).apply()
+    }
+
+    fun updateDownloadId(): Long = sp.getLong("update_dl_id", 0L)
+
+    fun updateDownloadTag(): String? = sp.getString("update_dl_tag", null)
+
+    fun updateDownloadName(): String? = sp.getString("update_dl_name", null)
+
+    fun setUpdateDownload(id: Long, tag: String?, name: String?) {
+        sp.edit()
+            .putLong("update_dl_id", id)
+            .putString("update_dl_tag", tag)
+            .putString("update_dl_name", name)
+            .commit()
+    }
+
+    fun lastPage(): Int = sp.getInt("quran_page", 1)
+
+    fun setLastPage(page: Int) {
+        // commit(), not apply(): the page has to be on disk before the process can
+        // be killed, or the next open lands a page back from where he stopped.
+        sp.edit().putInt("quran_page", page).commit()
+    }
+
+
+    /**
+     * The reading size for the Quran page. It has its own range, wider than the
+     * rest of the app: he asked for more steps and a bigger top end, so the page
+     * goes from a small text up to a size that fills the screen.
+     */
+    fun quranStep(): Int = step()
+
+    fun setQuranStep(step: Int) {
+        setStep(step)
+    }
+
+    /**
+     * One reading size for the whole app. The Quran page, the adhkar, the ruqyah
+     * screen and the home list all read it, so a step taken on any screen is the
+     * same step everywhere. Fifteen steps, −4 to +10.
+     *
+     * Before it was one setting there were two ranges; the larger of the two is
+     * carried over the first time, so nothing he had chosen is lost.
+     */
+    private fun step(): Int {
+        if (!sp.contains(KEY_STEP)) {
+            val old = maxOf(sp.getInt("font_step", 0), sp.getInt(KEY_QURAN_STEP, 0))
+            sp.edit().putInt(KEY_STEP, old).apply()
+        }
+        return sp.getInt(KEY_STEP, 0).coerceIn(-4, 10)
+    }
+
+    private fun setStep(step: Int) {
+        sp.edit().putInt(KEY_STEP, step.coerceIn(-4, 10)).commit()
+    }
+
+    /** Which writing style the Quran is read in. Uthmani until he picks another. */
+    fun welcomeDone(): Boolean = sp.getBoolean(KEY_WELCOME_DONE, false)
+
+    fun setWelcomeDone(value: Boolean) {
+        sp.edit().putBoolean(KEY_WELCOME_DONE, value).commit()
+    }
+
+    fun quranScript(): String = QuranScripts.of(sp.getString(KEY_QURAN_SCRIPT, null))
+
+    fun setQuranScript(id: String) {
+        sp.edit().putString(KEY_QURAN_SCRIPT, QuranScripts.of(id)).commit()
+    }
+
+    /** Which adhan recording plays. The bundled one until he picks another. */
+    fun adhanSound(): String = sp.getString(KEY_ADHAN_SOUND, AdhanSounds.BUNDLED)
+        ?: AdhanSounds.BUNDLED
+
+    fun setAdhanSound(id: String) {
+        sp.edit().putString(KEY_ADHAN_SOUND, id).commit()
+    }
+
+    /** The last time a prayer's alert was shown, so a second one cannot repeat it. */
+    fun lastAlert(key: String): Long = sp.getLong("alert_at_" + key, 0L)
+
+    fun setLastAlert(key: String, at: Long) {
+        sp.edit().putLong("alert_at_" + key, at).apply()
+    }
+
+    /**
+     * When the silent update check last completed, in epoch milliseconds. Zero
+     * means never, so the first launch after installing checks once.
+     */
+    fun lastKhatmaReminder(): String? = sp.getString("khatma_reminder_day", null)
+
+    fun setLastKhatmaReminder(day: String) {
+        sp.edit().putString("khatma_reminder_day", day).apply()
+    }
+
+    fun kahfReadDay(): String? = sp.getString("kahf_read_day", null)
+
+    fun setKahfReadDay(day: String) {
+        sp.edit().putString("kahf_read_day", day).apply()
+    }
+
+    fun lastUpdateCheck(): Long = sp.getLong(KEY_UPDATE_CHECK, 0L)
+
+    fun setLastUpdateCheck(at: Long) {
+        sp.edit().putLong(KEY_UPDATE_CHECK, at).apply()
+    }
+
+    /** Which Quran face the reading text is drawn in. Amiri until he picks another. */
+    fun quranFont(): String = QuranFonts.of(sp.getString(KEY_QURAN_FONT, null))
+
+    fun setQuranFont(id: String) {
+        sp.edit().putString(KEY_QURAN_FONT, QuranFonts.of(id)).commit()
+    }
+
+    companion object {
+        private const val KEY_REMINDER = "reminder_minutes"
+        private const val KEY_PAGE_MARKS = "page_marks"
+        private const val KEY_BOOKMARK_SURAH = "bookmark_surah"
+        private const val KEY_BOOKMARK_AYAH = "bookmark_ayah"
+        private const val KEY_ADHKAR_LAYOUT = "adhkar:layout"
+        private const val LAYOUT_ADHKAR = 5
+
+        private const val KEY_QURAN_FONT = "quran_font"
+        private const val KEY_QURAN_STEP = "quran_step"
+        private const val KEY_STEP = "reading_step"
+        private const val KEY_UPDATE_CHECK = "update_checked_at"
+        private const val KEY_ADHAN_SOUND = "adhan_sound"
+        private const val KEY_QURAN_SCRIPT = "quran_script"
+        private const val KEY_WELCOME_DONE = "welcome_done"
+        private const val KEY_CITY = "city"
+        private const val KEY_CITY_SET = "city_set"
+        private const val KEY_CITY_MANUAL = "city_manual"
+        private const val KEY_METHOD = "method"
+        private const val KEY_HANAFI = "asr_hanafi"
+        const val SOUND_ADHAN = "adhan"
+        const val SOUND_NOTIFY = "notify"
+        const val SOUND_SILENT = "silent"
+    }
+}

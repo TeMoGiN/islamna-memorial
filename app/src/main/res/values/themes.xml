@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <style name="Theme.Nadi" parent="Theme.MaterialComponents.Light.NoActionBar">
+        <item name="colorPrimary">@color/nadi_accent</item>
+        <item name="colorPrimaryVariant">@color/nadi_accent_dark</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorSecondary">@color/nadi_accent</item>
+        <item name="colorOnSecondary">#FFFFFF</item>
+        <item name="android:colorBackground">@color/nadi_bg</item>
+        <item name="colorSurface">@color/nadi_surface</item>
+        <item name="android:statusBarColor">@color/nadi_bg</item>
+        <item name="android:navigationBarColor">@color/nadi_bg</item>
+        <item name="android:textColorPrimary">@color/nadi_text</item>
+        <item name="android:textColorSecondary">@color/nadi_text_secondary</item>
+        <item name="android:windowLightStatusBar" tools:targetApi="m">true</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">true</item>
+
+        <!-- He reads the app in bold: every text and every button, at the bold weight
+             of the same face the app already uses, so nothing changes shape. -->
+        <item name="android:textViewStyle">@style/NadiText</item>
+        <item name="materialButtonStyle">@style/NadiButton</item>
+    </style>
+
+    <style name="NadiText" parent="android:Widget.TextView">
+        <item name="android:textStyle">bold</item>
+        <!-- The same thickening the widget uses: the glyphs themselves grow a little
+             wider than the fake bold alone, and nothing moves or shrinks. -->
+        <item name="android:shadowColor">#8C000000</item>
+        <item name="android:shadowRadius">0.8</item>
+        <item name="android:shadowDx">0.3</item>
+        <item name="android:shadowDy">0.3</item>
+    </style>
+
+    <style name="NadiButton" parent="Widget.MaterialComponents.Button">
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="NadiButtonOutlined" parent="Widget.MaterialComponents.Button.OutlinedButton">
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="NadiButtonText" parent="Widget.MaterialComponents.Button.TextButton">
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="ReminderRow">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">6dp</item>
+        <item name="android:background">@drawable/bg_tezhip_card</item>
+        <item name="android:padding">12dp</item>
+        <item name="android:textColor">@color/tezhip_ink</item>
+        <item name="android:textSize">15sp</item>
+    </style>
+</resources>

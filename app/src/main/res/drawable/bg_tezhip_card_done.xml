@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A card whose repetitions are finished: the card itself is untouched, with a
+     light wash laid over it. Nothing about the surface underneath changes. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/bg_tezhip_card" />
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/card_done_wash" />
+            <corners android:radius="6dp" />
+        </shape>
+    </item>
+</layer-list>
